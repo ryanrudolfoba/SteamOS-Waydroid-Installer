@@ -54,12 +54,7 @@ then
 	# first use - ask which Android version is already installed
 	if [ -z "$(profile_active)" ]
 	then
-		CURRENT_Choice=$(for c in A13_GAPPS A13_NO_GAPPS TV13_GAPPS TV13_NO_GAPPS
-			do
-				[ $c == A13_GAPPS ] && echo TRUE || echo FALSE
-				echo $c
-				profile_desc $c
-			done | zenity --width 750 --height 300 --list --radiolist --title "Waydroid Toolbox" --text "Which Android version is installed right now?" \
+		CURRENT_Choice=$(profile_choice_list base | zenity --width 750 --height 300 --list --radiolist --title "Waydroid Toolbox" --text "Which Android version is installed right now?" \
 			--column "Select One" --column "Option" --column "Description")
 		[ -n "$CURRENT_Choice" ] || continue
 		profile_register "$CURRENT_Choice"
@@ -108,12 +103,7 @@ ANDROID_Choice=$(zenity --width 700 --height 270 --list --radiolist --multiple -
 
 	elif [ "$ANDROID_Choice" == "ADD" ]
 	then
-		ADD_Choice=$(for c in $PROFILE_CHOICES
-			do
-				[ $c == A17_GAPPS ] && echo TRUE || echo FALSE
-				echo $c
-				profile_desc $c
-			done | zenity --width 750 --height 300 --list --radiolist --title "Waydroid Toolbox" --text "Which Android version do you want to install? This needs internet and 10GB free space." \
+		ADD_Choice=$(profile_choice_list add | zenity --width 750 --height 300 --list --radiolist --title "Waydroid Toolbox" --text "Which Android version do you want to install? This needs internet and 10GB free space." \
 			--column "Select One" --column "Option" --column "Description")
 		[ -n "$ADD_Choice" ] || continue
 
@@ -286,7 +276,7 @@ UNINSTALL_Choice=$(zenity --width 600 --height 220 --list --radiolist --multiple
 	then
 		echo User pressed CANCEL. Going back to main menu.
 
-	elif [ "$UNINSTALL_Choice" == "WAYDROID" ] && [[ "$(profile_choice "$(profile_active)")" == A17_* ]]
+	elif [ "$UNINSTALL_Choice" == "WAYDROID" ] && [ -n "$(profile_active)" ] && [ "${ANDROID[$(profile_choice "$(profile_active)"),base]}" != "yes" ]
 	then
 		# the installer only installs Android 13, it must not boot with user data of a newer Android
 		zenity --warning --title "Waydroid Toolbox" --text "$(profile_desc $(profile_choice $(profile_active))) is active. Use ANDROID - SWITCH to go back to Android 13 first." --width 450 --height 75

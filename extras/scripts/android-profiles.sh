@@ -18,19 +18,60 @@ PROFILE_MOUNT=${PROFILE_MOUNT:-/var/lib/waydroid}
 PROFILE_LINK=${PROFILE_LINK:-/etc/waydroid-extra/images}
 PROFILE_JOURNAL=$PROFILE_STORE/.journal
 PROFILE_LOCK=$PROFILE_STORE/.lock
-PROFILE_CHOICES="A13_GAPPS A13_NO_GAPPS A17_GAPPS A17_NO_GAPPS"
 
 # WayDroid-ATV builds. files are on GitHub, with a copy on SourceForge
 ATV_GITHUB=https://github.com/WayDroid-ATV/waydroid-builds/releases/download
 ATV_SOURCEFORGE=https://downloads.sourceforge.net/project/waydroid-atv/images
 
-# android 17 - separate system and vendor zips
-ANDROID17_GAPPS=20261017/lineage-24.0-20261017-GAPPS-waydroid_x86_64-system.zip
-ANDROID17_GAPPS_HASH=f85e8c795757c12bab0430ff798b1ebaaae4e1bb95f38e496d135e0c669f059e
-ANDROID17_VANILLA=20261017/lineage-24.0-20261017-VANILLA-waydroid_x86_64-system.zip
-ANDROID17_VANILLA_HASH=4c7e13a39bcbecc598726c959c6f4eb2aa8a89e67f2902581ab250ec6a75184b
-ANDROID17_VENDOR=20261017/lineage-24.0-20261017-MAINLINE-waydroid_x86_64-vendor.zip
-ANDROID17_VENDOR_HASH=bf96441172f1fb3c43e62c72d074fa856b8bafc35737ff9f143dbad5d545c7fc
+# android TV builds
+ANDROID13_TV_OTA=https://ota.supechicken666.dev
+
+# Android versions - to add another one only add its lines here, the menus and the install read this list.
+#   desc       text in the menus
+#   add        yes - can be installed with the Toolbox
+#   base       yes - the installer can install it
+#   init       extra parameters for waydroid init
+#   images     files to download - github path, sha256, sourceforge folder. none means waydroid init downloads Android
+#   script     parameters for waydroid_script - github owner, android version, apps
+#   spoof      fingerprint spoof from the props folder
+declare -A ANDROID=(
+	[A13_GAPPS,desc]="Official Android 13 with Google Play Store"
+	[A13_GAPPS,add]=yes
+	[A13_GAPPS,base]=yes
+	[A13_GAPPS,init]="-s GAPPS"
+	[A13_GAPPS,script]="casualsnek 13 libhoudini widevine"
+	[A13_GAPPS,spoof]=android13_spoof.prop
+
+	[A13_NO_GAPPS,desc]="Official Android 13 without Google Play Store"
+	[A13_NO_GAPPS,add]=yes
+	[A13_NO_GAPPS,base]=yes
+	[A13_NO_GAPPS,script]="casualsnek 13 libhoudini widevine"
+	[A13_NO_GAPPS,spoof]=android13_spoof.prop
+
+	[A17_GAPPS,desc]="Unofficial Android 17 with Google Play Store (WayDroid-ATV)"
+	[A17_GAPPS,add]=yes
+	[A17_GAPPS,spoof]=android17_spoof.prop
+	[A17_GAPPS,images]="
+		20261017/lineage-24.0-20261017-GAPPS-waydroid_x86_64-system.zip f85e8c795757c12bab0430ff798b1ebaaae4e1bb95f38e496d135e0c669f059e system/waydroid_x86_64
+		20261017/lineage-24.0-20261017-MAINLINE-waydroid_x86_64-vendor.zip bf96441172f1fb3c43e62c72d074fa856b8bafc35737ff9f143dbad5d545c7fc vendor/waydroid_x86_64"
+
+	[A17_NO_GAPPS,desc]="Unofficial Android 17 without Google Play Store (WayDroid-ATV)"
+	[A17_NO_GAPPS,add]=yes
+	[A17_NO_GAPPS,spoof]=android17_spoof.prop
+	[A17_NO_GAPPS,images]="
+		20261017/lineage-24.0-20261017-VANILLA-waydroid_x86_64-system.zip 4c7e13a39bcbecc598726c959c6f4eb2aa8a89e67f2902581ab250ec6a75184b system/waydroid_x86_64
+		20261017/lineage-24.0-20261017-MAINLINE-waydroid_x86_64-vendor.zip bf96441172f1fb3c43e62c72d074fa856b8bafc35737ff9f143dbad5d545c7fc vendor/waydroid_x86_64"
+
+	[TV13_GAPPS,desc]="Unofficial Android 13 TV with Google Play Store - thanks SupeChicken666 for the image!"
+	[TV13_GAPPS,base]=yes
+	[TV13_GAPPS,init]="-c $ANDROID13_TV_OTA/system -v $ANDROID13_TV_OTA/vendor -s GAPPS"
+	[TV13_GAPPS,spoof]=androidtv_spoof.prop
+
+	[TV13_NO_GAPPS,desc]="Unofficial Android 13 TV without Google Play Store - thanks SupeChicken666 for the image!"
+	[TV13_NO_GAPPS,base]=yes
+	[TV13_NO_GAPPS,init]="-c $ANDROID13_TV_OTA/system -v $ANDROID13_TV_OTA/vendor"
+	[TV13_NO_GAPPS,spoof]=androidtv_spoof.prop
+)
 
 # define functions here
 profile_root () {
@@ -63,14 +104,18 @@ profile_parked () {
 }
 
 profile_desc () {
-	case "$1" in
-		A13_GAPPS) echo "Official Android 13 with Google Play Store" ;;
-		A13_NO_GAPPS) echo "Official Android 13 without Google Play Store" ;;
-		TV13_GAPPS) echo "Unofficial Android 13 TV with Google Play Store" ;;
-		TV13_NO_GAPPS) echo "Unofficial Android 13 TV without Google Play Store" ;;
-		A17_GAPPS) echo "Unofficial Android 17 with Google Play Store (WayDroid-ATV)" ;;
-		A17_NO_GAPPS) echo "Unofficial Android 17 without Google Play Store (WayDroid-ATV)" ;;
-	esac
+	echo "${ANDROID[$1,desc]}"
+}
+
+profile_choice_list () {
+	# profile_choice_list <add|base> - radiolist rows of the Android versions that have this set to yes, the first one is selected
+	local choice selected=TRUE
+	for choice in $(printf '%s\n' "${!ANDROID[@]}" | sed -n "s/,$1$//p" | sort)
+	do
+		[ "${ANDROID[$choice,$1]}" == "yes" ] || continue
+		printf '%s\n' $selected $choice "$(profile_desc $choice)"
+		selected=FALSE
+	done
 }
 
 profile_new_name () {
@@ -186,8 +231,8 @@ profile_rollback () {
 }
 
 profile_link () {
-	# Android 17 boots from /etc/waydroid-extra/images, which points inside the mounted waydroid.img.
-	# it dangles on an Android 13 waydroid.img, so waydroid init ignores it there
+	# downloaded images boot from /etc/waydroid-extra/images, which points inside the mounted waydroid.img.
+	# it dangles on a waydroid.img that has none, so waydroid init ignores it there
 	[ "$(readlink "$PROFILE_LINK")" == "$PROFILE_MOUNT/custom" ] && return 0
 	if [ -e "$PROFILE_LINK" ] && [ ! -L "$PROFILE_LINK" ]
 	then
@@ -304,28 +349,22 @@ profile_script () {
 
 profile_install () {
 	# profile_install <choice> - set up Android in the empty waydroid.img that is mounted right now
-	local choice=$1 images=$PROFILE_MOUNT/images
+	local choice=$1 images=$PROFILE_MOUNT/images file hash folder
 
-	if [[ "$choice" == A17_* ]]
+	if [ -n "${ANDROID[$choice,images]}" ]
 	then
 		images=$PROFILE_MOUNT/custom
 		profile_root mkdir -p "$images" || return 1
-		if [ "$choice" == "A17_GAPPS" ]
-		then
-			profile_fetch $ANDROID17_GAPPS $ANDROID17_GAPPS_HASH system/waydroid_x86_64 || return 1
-		else
-			profile_fetch $ANDROID17_VANILLA $ANDROID17_VANILLA_HASH system/waydroid_x86_64 || return 1
-		fi
-		profile_fetch $ANDROID17_VENDOR $ANDROID17_VENDOR_HASH vendor/waydroid_x86_64 || return 1
+		# read from fd 3 so sudo does not eat the list
+		while read -r file hash folder <&3
+		do
+			[ -n "$file" ] || continue
+			profile_fetch $file $hash $folder || return 1
+		done 3<<< "${ANDROID[$choice,images]}"
 	fi
 
 	echo Initializing Waydroid. This can take a while.
-	if [ "$choice" == "A13_GAPPS" ]
-	then
-		profile_root waydroid init -s GAPPS
-	else
-		profile_root waydroid init
-	fi
+	profile_root waydroid init ${ANDROID[$choice,init]}
 
 	# waydroid init can fail without an error code, so check that the images that were asked for are in use
 	if [ ! -f "$images/system.img" ] || [ ! -f "$images/vendor.img" ] || [ ! -f "$PROFILE_MOUNT/waydroid_base.prop" ]
@@ -333,9 +372,9 @@ profile_install () {
 		echo Waydroid did not initialize correctly.
 		return 1
 	fi
-	if [[ "$choice" == A17_* ]] && ! grep -q "^images_path *= *$PROFILE_LINK$" "$PROFILE_MOUNT/waydroid.cfg"
+	if [ -n "${ANDROID[$choice,images]}" ] && ! grep -q "^images_path *= *$PROFILE_LINK$" "$PROFILE_MOUNT/waydroid.cfg"
 	then
-		echo Waydroid did not use the Android 17 images.
+		echo Waydroid did not use the downloaded images.
 		return 1
 	fi
 
@@ -346,18 +385,17 @@ profile_install () {
 	profile_root wget -q https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling-porn/hosts \
 		-O "$PROFILE_MOUNT/overlay/system/etc/hosts" || profile_root rm -f "$PROFILE_MOUNT/overlay/system/etc/hosts"
 
-	# libhoudini is for Android 13 only, Android 17 has its own arm translation.
-	# this has to be done before the custom props because waydroid_script rewrites waydroid_base.prop
-	if [[ "$choice" == A13_* ]]
+	# arm translation and so on, this has to be done before the custom props because waydroid_script rewrites waydroid_base.prop
+	if [ -n "${ANDROID[$choice,script]}" ]
 	then
-		profile_script casualsnek 13 libhoudini widevine || { echo Error installing libhoudini.; return 1; }
+		profile_script ${ANDROID[$choice,script]} || { echo Error running waydroid_script.; return 1; }
 	fi
 
-	# controller config and disable root. the fingerprint spoof is for Android 13 only
+	# controller config and disable root, then the fingerprint spoof
 	profile_append waydroid_base.prop || return 1
-	if [[ "$choice" == A13_* ]]
+	if [ -n "${ANDROID[$choice,spoof]}" ]
 	then
-		profile_append android_spoof.prop || return 1
+		profile_append ${ANDROID[$choice,spoof]} || return 1
 	fi
 	profile_root sed -i "s/ro.hardware.gralloc=.*/ro.hardware.gralloc=minigbm_gbm_mesa/g" "$PROFILE_MOUNT/waydroid_base.prop" || return 1
 
@@ -370,7 +408,7 @@ profile_add () {
 	# the active Android version is not touched
 	local choice=$1 name img rc file
 
-	if [ -f "$PROFILE_JOURNAL" ] || [ -z "$(profile_active)" ] || [ -z "$(profile_desc "$choice")" ]
+	if [ -f "$PROFILE_JOURNAL" ] || [ -z "$(profile_active)" ] || [ "${ANDROID[$choice,add]}" != "yes" ]
 	then
 		echo "Cannot install '$choice' right now."
 		return 1
@@ -379,7 +417,7 @@ profile_add () {
 		echo Not enough space on the home partition! At least 10GB free space is needed.
 		return 1
 	fi
-	for file in props/waydroid_base.prop props/android_spoof.prop fixes/audio.rc fixes/Vendor_28de_Product_11ff.kl
+	for file in props/waydroid_base.prop ${ANDROID[$choice,spoof]:+props/${ANDROID[$choice,spoof]}} fixes/audio.rc fixes/Vendor_28de_Product_11ff.kl
 	do
 		if [ ! -f "$PROFILE_EXTRAS/$file" ]
 		then

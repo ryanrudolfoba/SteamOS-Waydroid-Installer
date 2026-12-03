@@ -96,30 +96,28 @@ apply_android_custom_config () {
 	echo "" | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
 	cat extras/props/waydroid_base.prop | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
 
-	# waydroid_base.prop fingerprint spoof - check if A11 or A13 and apply the spoof accordingly
-	if [ "$Android_Choice" == "A13_NO_GAPPS" ] || [ "$Android_Choice" == "A13_GAPPS" ]
+	# waydroid_base.prop fingerprint spoof - each Android version has its own in extras/scripts/android-profiles.sh
+	if [ -n "${ANDROID[$Android_Choice,spoof]}" ]
 	then
 		echo "" | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
-		cat extras/props/android_spoof.prop | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
-
-	else [ "$Android_Choice" == "TV13_NO_GAPPS" ] || [ "$Android_Choce" == "TV13_GAPPS" ]
-		echo TV13.
-		echo "" | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
-		cat extras/props/androidtv_spoof.prop | sudo tee -a /var/lib/waydroid/waydroid_base.prop
+		cat extras/props/${ANDROID[$Android_Choice,spoof]} | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
 	fi
 }
 
 # install arm translation layer from casualsnek / aleasto waydroid_script
 install_android_extras () {
+	# the Android version and the apps are listed in extras/scripts/android-profiles.sh
+	local owner version apps
+	read -r owner version apps <<< "${ANDROID[$Android_Choice,script]}"
 
 	# casualsnek / aleasto waydroid_script - install libndk / libhoudini and widevine
 	python3 -m venv $WAYDROID_SCRIPT_DIR/venv
 	$WAYDROID_SCRIPT_DIR/venv/bin/pip install -r $WAYDROID_SCRIPT_DIR/requirements.txt &> /dev/null
 
-	echo "$ARM_Choice installation started:"
-	echo -e "$current_password\n" | sudo -S $WAYDROID_SCRIPT_DIR/venv/bin/python3 $WAYDROID_SCRIPT_DIR/main.py -a13 install {$ARM_Choice,widevine} 2> /dev/null
+	echo "$apps installation started:"
+	echo -e "$current_password\n" | sudo -S $WAYDROID_SCRIPT_DIR/venv/bin/python3 $WAYDROID_SCRIPT_DIR/main.py -a$version install $apps 2> /dev/null
 
-	echo casualsnek / aleasto waydroid_script done. $ARM_Choice installed.
+	echo casualsnek / aleasto waydroid_script done. $apps installed.
 	echo -e "$current_password\n" | sudo -S rm -rf $WAYDROID_SCRIPT_DIR
 }
 

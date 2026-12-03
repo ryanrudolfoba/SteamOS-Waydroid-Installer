@@ -19,9 +19,6 @@ WAYDROID_SCRIPT_DIR=$(mktemp -d)/waydroid_script
 FREE_HOME=$(df /home --output=avail | tail -n1)
 ARM_Choice=libhoudini
 
-# android TV builds
-ANDROID13_TV_OTA=https://ota.supechicken666.dev
-
 # custom Android 13 builds
 ANDROID13_IMG=https://github.com/ryanrudolfoba/SteamOS-Waydroid-Installer/releases/download/Android13-PvZ2/lineage-20-20251210-UNOFFICIAL-10MinuteSteamDeckGamer-Waydroid.zip
 
@@ -220,53 +217,32 @@ else
 	echo -e "$current_password\n" | sudo -S wget https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling-porn/hosts \
 		       -O /var/lib/waydroid/overlay/system/etc/hosts
 
+	# the Android versions are listed in extras/scripts/android-profiles.sh
+	mapfile -t Android_List < <(profile_choice_list base)
 	Android_Choice=$(zenity --width 1040 --height 320 --list --radiolist --multiple \
 		--title "SteamOS Waydroid Installer  - https://github.com/ryanrudolfoba/SteamOS-Waydroid-Installer"\
 		--column "Select One" \
 		--column "Option" \
 		--column="Description - Read this carefully!"\
-		TRUE A13_GAPPS "Download official Android 13 image with Google Play Store."\
-		FALSE A13_NO_GAPPS "Download official Android 13 image without Google Play Store."\
-		FALSE TV13_GAPPS "Download unofficial Android 13 TV image with Google Play Store - thanks SupeChicken666 for the image!" \
-		FALSE TV13_NO_GAPPS "Download unofficial Android 13 TV image without Google Play Store - thanks SupeChicken666 for the image!" \
+		"${Android_List[@]}" \
 		FALSE EXIT "***** Exit this script *****")
 
-		if [ $? -eq 1 ] || [ "$Android_Choice" == "EXIT" ]
+		if [ $? -eq 1 ] || [ "$Android_Choice" == "EXIT" ] || [ "${ANDROID[$Android_Choice,base]}" != "yes" ]
 		then
 			echo User pressed CANCEL / EXIT. Goodbye!
 			cleanup_exit
-
-		elif [ "$Android_Choice" == "A13_GAPPS" ]
-		then
-			echo Initializing Waydroid.
-			echo -e "$current_password\n" | sudo -S waydroid init -s GAPPS
-			check_waydroid_init
-
-		elif [ "$Android_Choice" == "A13_NO_GAPPS" ]
-		then
-			echo Initializing Waydroid.
-			echo -e "$current_password\n" | sudo -S waydroid init
-			check_waydroid_init
-
-		elif [ "$Android_Choice" == "TV13_GAPPS" ]
-		then
-			echo Initializing Waydroid.
- 			echo -e "$current_password\n" | sudo -S waydroid init -c ${ANDROID13_TV_OTA}/system -v ${ANDROID13_TV_OTA}/vendor -s GAPPS
-			check_waydroid_init
-
-		elif [ "$Android_Choice" == "TV13_NO_GAPPS" ]
-		then
-			echo Initializing Waydroid.
- 			echo -e "$current_password\n" | sudo -S waydroid init -c ${ANDROID13_TV_OTA}/system -v ${ANDROID13_TV_OTA}/vendor
-			check_waydroid_init
 		fi
 
+		echo Initializing Waydroid.
+		echo -e "$current_password\n" | sudo -S waydroid init ${ANDROID[$Android_Choice,init]}
+		check_waydroid_init
+
 	# run casualsnek / aleasto waydroid_script
-	echo Install $ARM_Choice widevine and fingerprint spoof.
-	if [ "$Android_Choice" == "TV13_GAPPS" ] || [ "$Android_Choice" == "TV13_NO_GAPPS" ]
+	echo Install arm translation, widevine and fingerprint spoof.
+	if [ -z "${ANDROID[$Android_Choice,script]}" ]
 	then
-		echo No need for casualsnek / aleasto waydroid_script for TV13 images.
-		echo TV13 images already contains libhoudini arm translation layer and widevine.
+		echo No need for casualsnek / aleasto waydroid_script for $Android_Choice.
+		echo The image already contains the arm translation layer and widevine.
 	else
 		install_android_extras
 	fi
