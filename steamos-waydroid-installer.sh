@@ -32,6 +32,7 @@ echo script version: $SCRIPT_VERSION_SHA
 
 # define functions here
 source functions.sh
+source extras/scripts/android-profiles.sh
 
 # run the sanity checks
 source sanity-checks.sh
@@ -129,8 +130,11 @@ echo -e "$current_password\n" | sudo -S cp extras/zzzzzzzz-waydroid /etc/sudoers
 echo -e "$current_password\n" | sudo -S chown root:root /etc/sudoers.d/zzzzzzzz-waydroid
 
 # copy waydroid launcher dependencies
-cp extras/scripts/Android_Waydroid_Cage.sh extras/scripts/Waydroid-Toolbox.sh extras/scripts/Waydroid-Updater.sh ~/Android_Waydroid
+cp extras/scripts/Android_Waydroid_Cage.sh extras/scripts/Waydroid-Toolbox.sh extras/scripts/Waydroid-Updater.sh extras/scripts/android-profiles.sh ~/Android_Waydroid
 cp -R extras/config ~/Android_Waydroid
+
+# the Toolbox needs these when it installs another Android version
+cp -R extras/props extras/fixes ~/Android_Waydroid
 
 # waydroid launcher, toolbox and updater
 chmod +x ~/Android_Waydroid/*.sh
@@ -184,7 +188,7 @@ else
 fi
 
 echo Checking if this is a reinstall - step3.
-grep blazer /var/lib/waydroid/waydroid_base.prop &> /dev/null || grep PH7M_EU_5596 /var/lib/waydroid/waydroid_base.prop &> /dev/null
+grep blazer /var/lib/waydroid/waydroid_base.prop &> /dev/null || grep PH7M_EU_5596 /var/lib/waydroid/waydroid_base.prop &> /dev/null || [ -f /var/lib/waydroid/.android-profile ]
 if [ $? -eq 0 ]
 then
 	echo This seems to be a reinstall. Lets just make sure the symlinks are in place!
@@ -320,6 +324,10 @@ EOF
 	echo -e "$current_password\n" | sudo systemctl stop waydroid-container.service
 	unmount_waydroid_var
 	mv extras/waydroid.img ~/Android_Waydroid/waydroid.img
+
+	# name this Android version so the Toolbox can switch between this and another one
+	profile_forget_active
+	profile_register "$Android_Choice"
 fi
 
 # all done! Display dialog box for Gaming Mode
