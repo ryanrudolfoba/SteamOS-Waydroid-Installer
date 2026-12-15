@@ -11,6 +11,15 @@ else
 	exit
 fi
 
+# sanity check - is this an install where /var/lib/waydroid is a symbolic link?
+# waydroid.img would be mounted on top of it and hide the existing Android
+if [ -L /var/lib/waydroid ]
+then
+	echo /var/lib/waydroid is a symbolic link to $(readlink /var/lib/waydroid)
+	echo This Waydroid install does not use waydroid.img and will not be overwritten. Exiting immediately.
+	exit
+fi
+
 # sanity check - make sure this is running on supported kernel 6.18.50-valve2-1-neptune-618. This is SteamOS 3.8.28
 # Valve removed binder support in kernel so we need to rely on kmods again :(
 if [ $KERNEL_VERSION = $COMPAT_KERNEL ]
