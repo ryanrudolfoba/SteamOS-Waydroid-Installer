@@ -11,6 +11,18 @@ then
 	exit
 fi
 
+# do not start while the Toolbox is changing the Android version
+PROFILE_STORE=$HOME/.local/share/waydroid-profiles
+if [ -f $PROFILE_STORE/.lock ] && ! flock -n $PROFILE_STORE/.lock true
+then
+	kdialog --sorry "The Waydroid Toolbox is changing the Android version. Wait for it to finish."
+	exit
+elif [ -f $PROFILE_STORE/.journal ]
+then
+	kdialog --sorry "Changing the Android version did not finish. Open the Waydroid Toolbox and select ANDROID to repair it."
+	exit
+fi
+
 run_waydroid () {
 local APP=$1
 

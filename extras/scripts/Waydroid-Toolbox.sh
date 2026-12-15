@@ -1,5 +1,7 @@
 #!/bin/bash
 
+source ~/Android_Waydroid/android-profiles.sh
+
 PASSWORD=$(zenity --password --title "sudo Password Authentication")
 echo -e "$PASSWORD\n" | sudo -S ls &> /dev/null
 if [ $? -ne 0 ]
@@ -16,6 +18,7 @@ Choice=$(zenity --width 850 --height 400 --list --radiolist --multiple --title "
 	--column "Option" \
 	--column="Description - Read this carefully!"\
 	FALSE ADBLOCK "Disable or update the custom adblock hosts file."\
+	FALSE ANDROID "Install, switch or delete Android versions - Android 13 and Android 17."\
 	FALSE AUDIO "Enable or disable the custom audio fixes."\
 	FALSE SERVICE "Start or Stop the Waydroid container service."\
 	FALSE GPU "Change the GPU config - GBM or MINIGBM."\
@@ -28,6 +31,92 @@ if [ $? -eq 1 ] || [ "$Choice" == "EXIT" ]
 then
 	echo User pressed CANCEL / EXIT.
 	exit
+
+elif [ "$Choice" == "ANDROID" ]
+then
+	PROFILE_LOG=~/Android_Waydroid/android-profiles.log
+
+	# a switch was interrupted
+	if [ -f "$PROFILE_JOURNAL" ]
+	then
+		zenity --question --title "Waydroid Toolbox" --width 450 --text "The last switch did not finish. Repair it now?" || continue
+		profile_locked profile_repair &> "$PROFILE_LOG" || zenity --text-info --title "Waydroid Toolbox - repair failed" --width 600 --height 300 --filename "$PROFILE_LOG"
+		continue
+	fi
+
+	# this needs a waydroid.img install
+	if [ ! -f "$PROFILE_IMG" ]
+	then
+		zenity --warning --title "Waydroid Toolbox" --text "$PROFILE_IMG not found! Run the installer first." --width 450 --height 75
+		continue
+	fi
+
+	# first use - ask which Android version is already installed
+	if [ -z "$(profile_active)" ]
+	then
+		CURRENT_Choice=$(profile_choice_list base | zenity --width 750 --height 300 --list --radiolist --title "Waydroid Toolbox" --text "Which Android version is installed right now?" \
+			--column "Select One" --column "Option" --column "Description")
+		[ -n "$CURRENT_Choice" ] || continue
+		profile_register "$CURRENT_Choice"
+	fi
+
+ACTIVE_PROFILE=$(profile_active)
+ANDROID_Choice=$(zenity --width 700 --height 270 --list --radiolist --multiple --title "Waydroid Toolbox" --text "Active now: $(profile_desc $(profile_choice $ACTIVE_PROFILE))" \
+	--column "Select One" --column "Option" --column="Description - Read this carefully!"\
+	FALSE SWITCH "Switch to another installed Android version. Apps and data of each version are kept."\
+	FALSE ADD "Install another Android version next to this one."\
+	FALSE DELETE "Delete an installed Android version including its apps and data."\
+	TRUE MENU "***** Go back to Waydroid Toolbox Main Menu *****")
+	if [ $? -eq 1 ] || [ "$ANDROID_Choice" == "MENU" ]
+	then
+		echo User pressed CANCEL. Going back to main menu.
+
+	elif [ "$ANDROID_Choice" == "SWITCH" ] || [ "$ANDROID_Choice" == "DELETE" ]
+	then
+		LIST=()
+		for p in $(profile_parked)
+		do
+			LIST+=(FALSE "$p" "$(profile_desc $(profile_choice $p))")
+		done
+		if [ ${#LIST[@]} -eq 0 ]
+		then
+			zenity --warning --title "Waydroid Toolbox" --text "No other Android version is installed. Use ADD first." --width 400 --height 75
+			continue
+		fi
+		PROFILE_Choice=$(zenity --width 700 --height 270 --list --radiolist --title "Waydroid Toolbox - $ANDROID_Choice" \
+			--column "Select One" --column "Option" --column "Description" "${LIST[@]}")
+		[ -n "$PROFILE_Choice" ] || continue
+
+		if [ "$ANDROID_Choice" == "DELETE" ]
+		then
+			zenity --question --title "Waydroid Toolbox" --width 450 --text "Delete $PROFILE_Choice with all its apps and data? This cannot be undone!" || continue
+			profile_locked profile_delete "$PROFILE_Choice" &> "$PROFILE_LOG"
+		else
+			profile_locked profile_switch "$PROFILE_Choice" &> "$PROFILE_LOG"
+		fi
+		if [ $? -eq 0 ]
+		then
+			zenity --warning --title "Waydroid Toolbox" --text "$ANDROID_Choice $PROFILE_Choice completed!" --width 350 --height 75
+		else
+			zenity --text-info --title "Waydroid Toolbox - $ANDROID_Choice failed" --width 600 --height 300 --filename "$PROFILE_LOG"
+		fi
+
+	elif [ "$ANDROID_Choice" == "ADD" ]
+	then
+		ADD_Choice=$(profile_choice_list add | zenity --width 750 --height 300 --list --radiolist --title "Waydroid Toolbox" --text "Which Android version do you want to install? This needs internet and 10GB free space." \
+			--column "Select One" --column "Option" --column "Description")
+		[ -n "$ADD_Choice" ] || continue
+
+		# show the output while it is installing
+		profile_locked profile_add "$ADD_Choice" 2>&1 | tee -p "$PROFILE_LOG" | \
+			zenity --text-info --auto-scroll --title "Waydroid Toolbox - installing $ADD_Choice. Do not close this until it is done!" --width 800 --height 400
+		if [ ${PIPESTATUS[0]} -eq 0 ]
+		then
+			zenity --warning --title "Waydroid Toolbox" --text "$ADD_Choice has been installed! Use SWITCH to activate it." --width 400 --height 75
+		else
+			zenity --text-info --title "Waydroid Toolbox - ADD failed" --width 600 --height 300 --filename "$PROFILE_LOG"
+		fi
+	fi
 
 elif [ "$Choice" == "NETWORK" ]
 then
@@ -187,8 +276,16 @@ UNINSTALL_Choice=$(zenity --width 600 --height 220 --list --radiolist --multiple
 	then
 		echo User pressed CANCEL. Going back to main menu.
 
+	elif [ "$UNINSTALL_Choice" == "WAYDROID" ] && [ -n "$(profile_active)" ] && [ "${ANDROID[$(profile_choice "$(profile_active)"),base]}" != "yes" ]
+	then
+		# the installer only installs Android 13, it must not boot with user data of a newer Android
+		zenity --warning --title "Waydroid Toolbox" --text "$(profile_desc $(profile_choice $(profile_active))) is active. Use ANDROID - SWITCH to go back to Android 13 first." --width 450 --height 75
+
 	elif [ "$UNINSTALL_Choice" == "WAYDROID" ]
 	then
+		# the other installed Android versions are kept
+		profile_forget_active
+
 		# disable the steamos readonly
 		echo -e $PASSWORD\n | sudo -S steamos-readonly disable
 	
@@ -231,6 +328,9 @@ UNINSTALL_Choice=$(zenity --width 600 --height 220 --list --radiolist --multiple
 		echo -e "$PASSWORD\n" | sudo -S rm /etc/sudoers.d/zzzzzzzz-waydroid /etc/modules-load.d/waydroid_binder.conf /etc/modprobe.d/waydroid_binder.conf \
 			/usr/bin/waydroid-startup-scripts /usr/bin/waydroid-shutdown-scripts /usr/bin/waydroid-firewall /usr/bin/waydroid-mount /usr/bin/load-kernelsu
 	
+		# delete the other installed Android versions
+		echo -e "$PASSWORD\n" | sudo -S rm -rf ~/.local/share/waydroid-profiles
+
 		# delete Waydroid Toolbox and Waydroid Updatersymlink
 		rm ~/Desktop/Waydroid-Toolbox
 		rm ~/Desktop/Waydroid-Updater
